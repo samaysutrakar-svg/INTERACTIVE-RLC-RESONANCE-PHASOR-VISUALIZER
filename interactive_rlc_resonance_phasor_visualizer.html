@@ -1,0 +1,1688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive RLC Resonance &amp; Phasor Visualizer</title>
+
+  <!-- Tailwind CSS & Precision Engineering Typography -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --paper-bg: #F6F4EF;
+      --panel-bg: #FCFAF6;
+      --subpanel-bg: #F1EFE9;
+      --ink-primary: #0F172A;
+      --ink-secondary: #475569;
+      --ink-muted: #64748B;
+      --border-strong: #1E293B;
+      --border-hairline: #CBD5E1;
+
+      /* Precision Engineering Ink Accents */
+      --ink-v: #1D4ED8;   /* Cobalt Blue - Source Voltage V */
+      --ink-i: #B91C1C;   /* Crimson - Circuit Current I */
+      --ink-vr: #047857;  /* Emerald - Resistor Voltage V_R */
+      --ink-vl: #C2410C;  /* Amber-Orange - Inductor Voltage V_L */
+      --ink-vc: #6D28D9;  /* Violet - Capacitor Voltage V_C */
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--paper-bg);
+      background-image:
+        radial-gradient(rgba(30, 41, 59, 0.03) 0.6px, transparent 0.6px),
+        radial-gradient(rgba(120, 113, 108, 0.025) 0.6px, var(--paper-bg) 0.6px);
+      background-size: 24px 24px;
+      background-position: 0 0, 12px 12px;
+      color: var(--ink-primary);
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Ultra-Subtle Archival Paper Fiber Overlay */
+    .paper-grain-overlay {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 40;
+      opacity: 0.026;
+      mix-blend-mode: multiply;
+    }
+
+    /* Publication-Grade Drafting Sheet Containers */
+    .drafting-sheet {
+      background-color: var(--panel-bg);
+      border: 1px solid var(--border-hairline);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
+    }
+
+    .mono {
+      font-family: 'IBM Plex Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Precision Instrument Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 3px;
+      background: #CBD5E1;
+      border-radius: 1px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 11px;
+      height: 15px;
+      border-radius: 1.5px;
+      background: #1E293B;
+      border: 1px solid #FCFAF6;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.35);
+      cursor: ew-resize;
+      transition: background-color 0.12s ease, transform 0.1s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      background: #1D4ED8;
+      transform: scaleY(1.06);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 11px;
+      height: 15px;
+      border-radius: 1.5px;
+      background: #1E293B;
+      border: 1px solid #FCFAF6;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.35);
+      cursor: ew-resize;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: pan-y;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Inline SVG FractalNoise Paper Fiber Texture Overlay -->
+  <svg class="paper-grain-overlay" aria-hidden="true">
+    <filter id="archivalPaperNoise" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="4" seed="14" stitchTiles="stitch" result="noise" />
+      <feColorMatrix type="saturate" values="0" in="noise" result="monoNoise" />
+      <feComponentTransfer in="monoNoise">
+        <feFuncR type="linear" slope="1.25" intercept="-0.12" />
+        <feFuncG type="linear" slope="1.25" intercept="-0.12" />
+        <feFuncB type="linear" slope="1.25" intercept="-0.12" />
+      </feComponentTransfer>
+    </filter>
+    <rect width="100%" height="100%" filter="url(#archivalPaperNoise)" />
+  </svg>
+
+  <!-- Status Toast Notification (No alert() dialogs) -->
+  <div id="statusToast" class="fixed bottom-4 right-4 z-50 hidden items-center gap-2 px-3.5 py-2 bg-[#0F172A] text-[#FCFAF6] text-xs mono border border-[#1E293B] rounded-[2px] shadow-md">
+    <span class="inline-block w-2 h-2 bg-emerald-400"></span>
+    <span id="statusToastText">Export completed</span>
+  </div>
+
+  <!-- TOP PUBLICATION INSTRUMENT HEADER BAR -->
+  <header class="bg-[#FCFAF6] border-b border-[#CBD5E1]">
+    <div class="max-w-[1580px] mx-auto px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3.5">
+        <!-- Precision Series R-L-C Schematic Emblem -->
+        <div class="w-9 h-9 border border-[#1E293B] bg-[#F6F4EF] rounded-[2px] flex items-center justify-center shrink-0">
+          <svg class="w-6 h-6 text-[#0F172A]" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5">
+            <line x1="1" y1="14" x2="5" y2="14" />
+            <polyline points="5,14 6.5,10 8.5,18 10.5,10 12.5,18 14,14" stroke="#047857" />
+            <path d="M14,14 C14,10 17,10 17,14 C17,10 20,10 20,14" stroke="#C2410C" />
+            <line x1="20" y1="14" x2="22.5" y2="14" />
+            <line x1="22.5" y1="9.5" x2="22.5" y2="18.5" stroke="#6D28D9" />
+            <line x1="25" y1="9.5" x2="25" y2="18.5" stroke="#6D28D9" />
+            <line x1="25" y1="14" x2="27" y2="14" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-bold tracking-tight text-[#0F172A] leading-tight">
+              Interactive RLC Resonance &amp; Phasor Visualizer
+            </h1>
+            <span class="hidden md:inline-block px-1.5 py-0.5 text-[10px] mono font-medium uppercase tracking-wider bg-[#F1EFE9] text-[#475569] border border-[#CBD5E1] rounded-[2px]">
+              Series R-L-C Steady-State Solver
+            </span>
+          </div>
+          <p class="text-[11px] text-[#475569] mono mt-0.5">
+            Complex-Plane Vector Geometry · Synchronized Time-Domain Oscilloscope · −3 dB Frequency Sweep
+          </p>
+        </div>
+      </div>
+
+      <!-- Regime Status & Artifact Export Actions -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div id="regimeBanner" class="px-2.5 py-1 border border-[#1E293B] bg-[#F6F4EF] rounded-[2px] text-xs mono font-semibold text-[#0F172A]">
+          REGIME: CAPACITIVE (f &lt; f₀)
+        </div>
+
+        <button id="btnExportPNG" class="px-2.5 py-1 bg-[#FCFAF6] hover:bg-[#F1EFE9] text-[#0F172A] border border-[#CBD5E1] hover:border-[#1E293B] rounded-[2px] text-xs font-medium flex items-center gap-1.5 transition cursor-pointer" title="Save high-resolution PNG snapshot for Section 9.1 lab report">
+          <svg class="w-3.5 h-3.5 text-[#475569]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="3" width="18" height="18" rx="1" />
+            <circle cx="8.5" cy="8.5" r="1.5" />
+            <polyline points="21 15 16 10 5 21" />
+          </svg>
+          <span>Export PNG</span>
+        </button>
+
+        <button id="btnExportCSV" class="px-2.5 py-1 bg-[#FCFAF6] hover:bg-[#F1EFE9] text-[#0F172A] border border-[#CBD5E1] hover:border-[#1E293B] rounded-[2px] text-xs font-medium flex items-center gap-1.5 transition cursor-pointer" title="Download analytical telemetry & frequency sweep CSV">
+          <svg class="w-3.5 h-3.5 text-[#475569]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>Export CSV</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Preset Operating Regimes Strip -->
+    <div class="bg-[#F1EFE9] border-t border-[#CBD5E1]">
+      <div class="max-w-[1580px] mx-auto px-4 sm:px-5 py-1.5 flex items-center gap-2 overflow-x-auto text-xs">
+        <span class="mono text-[10px] font-semibold uppercase tracking-widest text-[#475569] shrink-0 mr-1">
+          Benchmark Presets:
+        </span>
+        <button data-preset="capacitive" class="preset-btn shrink-0 px-2.5 py-0.5 bg-[#FCFAF6] hover:bg-[#E2E8F0] border border-[#CBD5E1] hover:border-[#1E293B] rounded-[2px] font-medium text-[#0F172A] transition cursor-pointer">
+          Capacitive (f &lt; f₀)
+        </button>
+        <button data-preset="resonance" class="preset-btn shrink-0 px-2.5 py-0.5 bg-[#FCFAF6] hover:bg-[#ECFDF5] border border-[#047857] rounded-[2px] font-semibold text-[#047857] transition cursor-pointer">
+          Series Resonance (f = f₀)
+        </button>
+        <button data-preset="inductive" class="preset-btn shrink-0 px-2.5 py-0.5 bg-[#FCFAF6] hover:bg-[#E2E8F0] border border-[#CBD5E1] hover:border-[#1E293B] rounded-[2px] font-medium text-[#0F172A] transition cursor-pointer">
+          Inductive (f &gt; f₀)
+        </button>
+        <button data-preset="highq" class="preset-btn shrink-0 px-2.5 py-0.5 bg-[#FCFAF6] hover:bg-[#FFF7ED] border border-[#C2410C] rounded-[2px] font-semibold text-[#C2410C] transition cursor-pointer">
+          High-Q Magnification (Q &gt; 1)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN BENCHTOP WORKSPACE -->
+  <main class="flex-1 max-w-[1580px] w-full mx-auto px-4 sm:px-5 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+    <!-- LEFT COLUMN: INSTRUMENT CONTROLS -->
+    <aside class="lg:col-span-4 xl:col-span-3 flex flex-col gap-3.5">
+
+      <!-- Panel 1: Circuit Parameters -->
+      <section class="drafting-sheet rounded-[2px] p-3.5">
+        <div class="flex items-center justify-between border-b border-[#CBD5E1] pb-2 mb-3">
+          <h2 class="text-[11px] font-bold uppercase tracking-wider text-[#0F172A]">
+            Circuit Parameters
+          </h2>
+          <button id="btnTuneResonance" class="px-2 py-0.5 bg-[#ECFDF5] hover:bg-[#D1FAE5] border border-[#047857] rounded-[2px] text-[10px] mono font-semibold text-[#047857] transition cursor-pointer" title="Tune supply frequency f directly to f₀">
+            Tune f = f₀
+          </button>
+        </div>
+
+        <div class="space-y-3.5">
+          <!-- Peak Voltage V_m -->
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1.5">
+              <label for="sliderVm" class="font-medium text-[#0F172A]">
+                Peak Voltage <span class="mono text-[#475569]">(V_m)</span>
+              </label>
+              <div class="flex items-center gap-1">
+                <input id="numVm" type="number" min="1" max="100" step="1" value="100" class="w-16 px-1.5 py-0.5 text-right mono text-xs bg-[#F6F4EF] border border-[#CBD5E1] focus:border-[#1D4ED8] rounded-[2px] text-[#0F172A] outline-none" />
+                <span class="mono text-[11px] text-[#475569] w-6">V</span>
+              </div>
+            </div>
+            <input id="sliderVm" type="range" min="1" max="100" step="1" value="100" />
+          </div>
+
+          <!-- Supply Frequency f -->
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1.5">
+              <label for="sliderF" class="font-medium text-[#0F172A]">
+                Frequency <span class="mono text-[#475569]">(f)</span>
+              </label>
+              <div class="flex items-center gap-1">
+                <input id="numF" type="number" min="1.0" max="500" step="0.1" value="50.0" class="w-16 px-1.5 py-0.5 text-right mono text-xs bg-[#F6F4EF] border border-[#CBD5E1] focus:border-[#1D4ED8] rounded-[2px] text-[#0F172A] outline-none" />
+                <span class="mono text-[11px] text-[#475569] w-6">Hz</span>
+              </div>
+            </div>
+            <input id="sliderF" type="range" min="1.0" max="500" step="0.1" value="50.0" />
+            <div class="flex justify-between text-[10px] mono text-[#64748B] mt-1">
+              <span>min: 1.0 Hz</span>
+              <span id="labelF0Hint" class="text-[#047857] font-semibold">f₀ = 71.18 Hz</span>
+              <span>500 Hz</span>
+            </div>
+          </div>
+
+          <!-- Resistance R -->
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1.5">
+              <label for="sliderR" class="font-medium text-[#0F172A] flex items-center gap-1.5">
+                <span>Resistance <span class="mono text-[#475569]">(R)</span></span>
+                <span id="clampBadgeR" class="hidden px-1 py-0 bg-amber-50 border border-amber-600 text-amber-900 text-[9px] mono font-semibold rounded-[2px]">
+                  R_eff=0.1Ω
+                </span>
+              </label>
+              <div class="flex items-center gap-1">
+                <input id="numR" type="number" min="0" max="100" step="0.1" value="15.0" class="w-16 px-1.5 py-0.5 text-right mono text-xs bg-[#F6F4EF] border border-[#CBD5E1] focus:border-[#1D4ED8] rounded-[2px] text-[#0F172A] outline-none" />
+                <span class="mono text-[11px] text-[#475569] w-6">Ω</span>
+              </div>
+            </div>
+            <input id="sliderR" type="range" min="0" max="100" step="0.1" value="15.0" />
+          </div>
+
+          <!-- Inductance L -->
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1.5">
+              <label for="sliderL" class="font-medium text-[#0F172A]">
+                Inductance <span class="mono text-[#475569]">(L)</span>
+              </label>
+              <div class="flex items-center gap-1">
+                <input id="numL" type="number" min="1" max="500" step="1" value="100" class="w-16 px-1.5 py-0.5 text-right mono text-xs bg-[#F6F4EF] border border-[#CBD5E1] focus:border-[#1D4ED8] rounded-[2px] text-[#0F172A] outline-none" />
+                <span class="mono text-[11px] text-[#475569] w-6">mH</span>
+              </div>
+            </div>
+            <input id="sliderL" type="range" min="1" max="500" step="1" value="100" />
+          </div>
+
+          <!-- Capacitance C -->
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1.5">
+              <label for="sliderC" class="font-medium text-[#0F172A]">
+                Capacitance <span class="mono text-[#475569]">(C)</span>
+              </label>
+              <div class="flex items-center gap-1">
+                <input id="numC" type="number" min="1" max="500" step="1" value="50" class="w-16 px-1.5 py-0.5 text-right mono text-xs bg-[#F6F4EF] border border-[#CBD5E1] focus:border-[#1D4ED8] rounded-[2px] text-[#0F172A] outline-none" />
+                <span class="mono text-[11px] text-[#475569] w-6">µF</span>
+              </div>
+            </div>
+            <input id="sliderC" type="range" min="1" max="500" step="1" value="50" />
+          </div>
+        </div>
+      </section>
+
+      <!-- Panel 2: Timebase & Reference Frame -->
+      <section class="drafting-sheet rounded-[2px] p-3.5">
+        <div class="flex items-center justify-between border-b border-[#CBD5E1] pb-2 mb-3">
+          <h2 class="text-[11px] font-bold uppercase tracking-wider text-[#0F172A]">
+            Timebase &amp; Reference
+          </h2>
+          <span id="readoutPhaseDeg" class="text-xs mono font-semibold text-[#1D4ED8]">ωt = 0.0°</span>
+        </div>
+
+        <!-- Play / Step / Reset -->
+        <div class="grid grid-cols-3 gap-1.5 mb-3">
+          <button id="btnPlayPause" class="py-1.5 px-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFAF6] border border-[#1E293B] rounded-[2px] text-xs font-medium flex items-center justify-center gap-1 transition cursor-pointer">
+            <span id="playPauseIcon">❚❚</span>
+            <span id="playPauseLabel">Pause</span>
+          </button>
+          <button id="btnStep" class="py-1.5 px-2 bg-[#F6F4EF] hover:bg-[#E2E8F0] text-[#0F172A] border border-[#CBD5E1] hover:border-[#1E293B] rounded-[2px] text-xs font-medium transition cursor-pointer">
+            Step +5°
+          </button>
+          <button id="btnResetPhase" class="py-1.5 px-2 bg-[#F6F4EF] hover:bg-[#E2E8F0] text-[#0F172A] border border-[#CBD5E1] hover:border-[#1E293B] rounded-[2px] text-xs font-medium transition cursor-pointer">
+            Reset 0°
+          </button>
+        </div>
+
+        <!-- Phase Scrubber -->
+        <div class="mb-3">
+          <div class="flex justify-between text-[11px] text-[#475569] mb-1">
+            <span>Phase Scrubber</span>
+            <span class="mono">0° — 360°</span>
+          </div>
+          <input id="sliderPhase" type="range" min="0" max="360" step="0.5" value="0" />
+        </div>
+
+        <!-- Angular Speed -->
+        <div class="mb-3">
+          <div class="flex justify-between text-[11px] text-[#475569] mb-1">
+            <span>Sweep Speed</span>
+            <span id="readoutSpeed" class="mono font-semibold text-[#0F172A]">1.00×</span>
+          </div>
+          <input id="sliderSpeed" type="range" min="0.1" max="3.0" step="0.05" value="1.0" />
+        </div>
+
+        <!-- Reference Frame Toggle -->
+        <div>
+          <span class="block text-[11px] text-[#475569] mb-1">Phasor Coordinate Reference</span>
+          <div class="grid grid-cols-2 border border-[#1E293B] rounded-[2px] overflow-hidden">
+            <button id="btnFrameRotating" class="py-1.5 px-2 text-[11px] mono font-semibold bg-[#1E293B] text-[#FCFAF6] transition cursor-pointer">
+              Rotating (ωt)
+            </button>
+            <button id="btnFrameStationary" class="py-1.5 px-2 text-[11px] mono font-medium bg-[#F6F4EF] text-[#475569] hover:text-[#0F172A] border-l border-[#1E293B] transition cursor-pointer">
+              Stationary (θ_I=0°)
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Panel 3: Trace & Phasor Layers -->
+      <section class="drafting-sheet rounded-[2px] p-3.5">
+        <h2 class="text-[11px] font-bold uppercase tracking-wider text-[#0F172A] border-b border-[#CBD5E1] pb-2 mb-3">
+          Trace &amp; Vector Legend
+        </h2>
+        <div class="grid grid-cols-2 gap-1.5 text-xs">
+          <label class="flex items-center gap-2 px-2 py-1.5 bg-[#F6F4EF] border border-[#CBD5E1] rounded-[2px] cursor-pointer select-none">
+            <input type="checkbox" id="visV" checked class="accent-[#1D4ED8] cursor-pointer" />
+            <span class="w-3 h-[3px] bg-[#1D4ED8] inline-block"></span>
+            <span class="mono text-[#0F172A] font-medium">V⃗ Source</span>
+          </label>
+          <label class="flex items-center gap-2 px-2 py-1.5 bg-[#F6F4EF] border border-[#CBD5E1] rounded-[2px] cursor-pointer select-none">
+            <input type="checkbox" id="visI" checked class="accent-[#B91C1C] cursor-pointer" />
+            <span class="w-3 h-[3px] bg-[#B91C1C] inline-block"></span>
+            <span class="mono text-[#0F172A] font-medium">I⃗ Current</span>
+          </label>
+          <label class="flex items-center gap-2 px-2 py-1.5 bg-[#F6F4EF] border border-[#CBD5E1] rounded-[2px] cursor-pointer select-none">
+            <input type="checkbox" id="visVR" checked class="accent-[#047857] cursor-pointer" />
+            <span class="w-3 h-[3px] bg-[#047857] inline-block"></span>
+            <span class="mono text-[#0F172A] font-medium">V⃗_R Res</span>
+          </label>
+          <label class="flex items-center gap-2 px-2 py-1.5 bg-[#F6F4EF] border border-[#CBD5E1] rounded-[2px] cursor-pointer select-none">
+            <input type="checkbox" id="visVL" checked class="accent-[#C2410C] cursor-pointer" />
+            <span class="w-3 h-[3px] bg-[#C2410C] inline-block"></span>
+            <span class="mono text-[#0F172A] font-medium">V⃗_L Ind</span>
+          </label>
+          <label class="flex items-center gap-2 px-2 py-1.5 bg-[#F6F4EF] border border-[#CBD5E1] rounded-[2px] cursor-pointer select-none">
+            <input type="checkbox" id="visVC" checked class="accent-[#6D28D9] cursor-pointer" />
+            <span class="w-3 h-[3px] bg-[#6D28D9] inline-block"></span>
+            <span class="mono text-[#0F172A] font-medium">V⃗_C Cap</span>
+          </label>
+          <label class="flex items-center gap-2 px-2 py-1.5 bg-[#F6F4EF] border border-[#CBD5E1] rounded-[2px] cursor-pointer select-none">
+            <input type="checkbox" id="visKVL" checked class="accent-[#0F172A] cursor-pointer" />
+            <span class="w-3 h-0 border-t-2 border-dashed border-[#475569] inline-block"></span>
+            <span class="mono text-[#0F172A] font-medium">KVL Sum</span>
+          </label>
+        </div>
+      </section>
+    </aside>
+
+    <!-- RIGHT COLUMN: GRAPH PLOTS & ANALYTICAL DATA TABLE -->
+    <div class="lg:col-span-8 xl:col-span-9 flex flex-col gap-3.5">
+
+      <!-- TOP PLOTS ROW: PHASOR COMPLEX PLANE + TIME-DOMAIN WAVEFORMS -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-3.5">
+
+        <!-- Plot 1: Complex-Plane Phasor Diagram -->
+        <section class="xl:col-span-5 drafting-sheet rounded-[2px] p-3.5 flex flex-col">
+          <div class="flex items-baseline justify-between gap-2 mb-2.5">
+            <div>
+              <h3 class="text-[11px] font-bold uppercase tracking-wider text-[#0F172A]">
+                1. Complex-Plane Phasor Diagram
+              </h3>
+              <p class="text-[11px] mono text-[#475569] mt-0.5">
+                KVL Closure: V⃗ = V⃗_R + V⃗_L + V⃗_C
+              </p>
+            </div>
+            <span id="phasorScaleTag" class="text-[10px] mono px-1.5 py-0.5 bg-[#F6F4EF] border border-[#CBD5E1] rounded-[2px] text-[#475569]">
+              k_V: 1.00 px/V
+            </span>
+          </div>
+          <div class="relative w-full h-[315px] sm:h-[340px] border border-[#1E293B] bg-[#FCFAF6]">
+            <canvas id="phasorCanvas"></canvas>
+          </div>
+        </section>
+
+        <!-- Plot 2: Synchronized Time-Domain Waveforms -->
+        <section class="xl:col-span-7 drafting-sheet rounded-[2px] p-3.5 flex flex-col">
+          <div class="flex items-baseline justify-between gap-2 mb-2.5">
+            <div>
+              <h3 class="text-[11px] font-bold uppercase tracking-wider text-[#0F172A]">
+                2. Synchronized Time-Domain Waveforms
+              </h3>
+              <p class="text-[11px] mono text-[#475569] mt-0.5">
+                v(t), i(t), v_R(t), v_L(t), v_C(t) across 0 → 4π rad
+              </p>
+            </div>
+            <span id="wavePhaseTag" class="text-[11px] mono font-semibold px-1.5 py-0.5 bg-[#F6F4EF] border border-[#CBD5E1] rounded-[2px] text-[#1D4ED8]">
+              φ = 0.00°
+            </span>
+          </div>
+          <div class="relative w-full h-[315px] sm:h-[340px] border border-[#1E293B] bg-[#FCFAF6]">
+            <canvas id="waveformCanvas"></canvas>
+          </div>
+        </section>
+      </div>
+
+      <!-- MIDDLE PLOT: FREQUENCY RESPONSE I_m(f) & -3 dB BANDWIDTH -->
+      <section class="drafting-sheet rounded-[2px] p-3.5">
+        <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2.5">
+          <div>
+            <h3 class="text-[11px] font-bold uppercase tracking-wider text-[#0F172A]">
+              3. Frequency-Response Resonance Curve — I_m(f) &amp; −3 dB Bandwidth
+            </h3>
+            <p class="text-[11px] mono text-[#475569] mt-0.5">
+              Half-Power Points at I_m = I_max / √2 (BW = f₂ − f₁ = f₀ / Q)
+            </p>
+          </div>
+          <div class="flex items-center gap-2 text-[11px] mono">
+            <span id="bwReadoutTag" class="px-2 py-0.5 bg-[#ECFDF5] border border-[#047857] rounded-[2px] text-[#047857] font-semibold">
+              BW (-3 dB): 23.87 Hz
+            </span>
+            <span id="f1f2ReadoutTag" class="px-2 py-0.5 bg-[#F6F4EF] border border-[#CBD5E1] rounded-[2px] text-[#475569]">
+              f₁: 60.2 Hz | f₂: 84.1 Hz
+            </span>
+          </div>
+        </div>
+        <div class="relative w-full h-[185px] sm:h-[205px] border border-[#1E293B] bg-[#FCFAF6]">
+          <canvas id="resonanceCanvas"></canvas>
+        </div>
+      </section>
+
+      <!-- BOTTOM PANEL: ANALYTICAL TELEMETRY LEDGER -->
+      <section class="drafting-sheet rounded-[2px] p-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#CBD5E1] pb-2 mb-3">
+          <h3 class="text-[11px] font-bold uppercase tracking-wider text-[#0F172A]">
+            Analytical Circuit Readouts &amp; Solver Verification
+          </h3>
+          <div class="flex items-center gap-2 text-[11px] mono">
+            <span id="telemetryKVL" class="px-2 py-0.5 bg-[#F6F4EF] border border-[#CBD5E1] rounded-[2px] text-[#047857] font-semibold">
+              KVL Closure Δ: 0.000 px
+            </span>
+            <span id="telemetryFPS" class="px-2 py-0.5 bg-[#F6F4EF] border border-[#CBD5E1] rounded-[2px] text-[#475569]">
+              60 FPS (16.6 ms)
+            </span>
+          </div>
+        </div>
+
+        <!-- Precision Ledger Grid -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 border-t border-l border-[#CBD5E1]">
+          <div class="p-2.5 bg-[#F9F7F2] border-r border-b border-[#CBD5E1]">
+            <div class="text-[10px] font-semibold uppercase tracking-wide text-[#475569]">Impedance |Z|</div>
+            <div id="valZ" class="text-sm mono font-bold text-[#0F172A] mt-0.5">0.00 Ω</div>
+          </div>
+
+          <div class="p-2.5 bg-[#F9F7F2] border-r border-b border-[#CBD5E1]">
+            <div class="text-[10px] font-semibold uppercase tracking-wide text-[#C2410C]">Reactance X_L</div>
+            <div id="valXL" class="text-sm mono font-bold text-[#C2410C] mt-0.5">0.00 Ω</div>
+          </div>
+
+          <div class="p-2.5 bg-[#F9F7F2] border-r border-b border-[#CBD5E1]">
+            <div class="text-[10px] font-semibold uppercase tracking-wide text-[#6D28D9]">Reactance X_C</div>
+            <div id="valXC" class="text-sm mono font-bold text-[#6D28D9] mt-0.5">0.00 Ω</div>
+          </div>
+
+          <div class="p-2.5 bg-[#F9F7F2] border-r border-b border-[#CBD5E1]">
+            <div class="text-[10px] font-semibold uppercase tracking-wide text-[#B91C1C]">Peak Current I_m</div>
+            <div id="valIm" class="text-sm mono font-bold text-[#B91C1C] mt-0.5">0.000 A</div>
+          </div>
+
+          <div class="p-2.5 bg-[#F9F7F2] border-r border-b border-[#CBD5E1]">
+            <div class="text-[10px] font-semibold uppercase tracking-wide text-[#047857]">Resistor Drop V_R</div>
+            <div id="valVR" class="text-sm mono font-bold text-[#047857] mt-0.5">0.00 V</div>
+          </div>
+
+          <div class="p-2.5 bg-[#F9F7F2] border-r border-b border-[#CBD5E1]">
+            <div class="text-[10px] font-semibold uppercase tracking-wide text-[#C2410C]">Inductor Drop V_L</div>
+            <div id="valVL" class="text-sm mono font-bold text-[#C2410C] mt-0.5">0.00 V</div>
+          </div>
+
+          <div class="p-2.5 bg-[#F9F7F2] border-r border-b border-[#CBD5E1]">
+            <div class="text-[10px] font-semibold uppercase tracking-wide text-[#6D28D9]">Capacitor Drop V_C</div>
+            <div id="valVC" class="text-sm mono font-bold text-[#6D28D9] mt-0.5">0.00 V</div>
+          </div>
+
+          <div class="p-2.5 bg-[#F9F7F2] border-r border-b border-[#CBD5E1]">
+            <div class="text-[10px] font-semibold uppercase tracking-wide text-[#1D4ED8]">Phase Angle (φ)</div>
+            <div id="valPhi" class="text-sm mono font-bold text-[#1D4ED8] mt-0.5">0.00°</div>
+          </div>
+
+          <div class="p-2.5 bg-[#F9F7F2] border-r border-b border-[#CBD5E1]">
+            <div class="text-[10px] font-semibold uppercase tracking-wide text-[#475569]">Power Factor cos(φ)</div>
+            <div id="valPF" class="text-sm mono font-bold text-[#0F172A] mt-0.5">1.000</div>
+          </div>
+
+          <div class="p-2.5 bg-[#F9F7F2] border-r border-b border-[#CBD5E1]">
+            <div class="text-[10px] font-semibold uppercase tracking-wide text-[#047857]">Resonant Freq (f₀)</div>
+            <div id="valF0" class="text-sm mono font-bold text-[#047857] mt-0.5">0.00 Hz</div>
+          </div>
+
+          <div class="p-2.5 bg-[#F9F7F2] border-r border-b border-[#CBD5E1]">
+            <div class="text-[10px] font-semibold uppercase tracking-wide text-[#475569]">Quality Factor (Q)</div>
+            <div id="valQ" class="text-sm mono font-bold text-[#0F172A] mt-0.5">0.00</div>
+          </div>
+
+          <div class="p-2.5 bg-[#F9F7F2] border-r border-b border-[#CBD5E1]">
+            <div class="text-[10px] font-semibold uppercase tracking-wide text-[#475569]">Active Power (P)</div>
+            <div id="valPower" class="text-sm mono font-bold text-[#0F172A] mt-0.5">0.00 W</div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="max-w-[1580px] w-full mx-auto px-4 sm:px-5 py-3 text-[11px] mono text-[#64748B] flex flex-wrap justify-between items-center gap-2 border-t border-[#CBD5E1]">
+    <span>Interactive RLC Resonance &amp; Phasor Visualizer · Steady-State Analytical Engine (±0.05% Tolerance)</span>
+    <span>Guardrails: R_eff = max(R, 0.1 Ω) · f_min = 1.0 Hz · Resonance Band ε = 0.50 Ω or |φ| &lt; 1°</span>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- ANALYTICAL AC SOLVER, VIEWPORT AUTO-SCALER & 60 FPS RENDERING ENGINE  -->
+  <!-- ===================================================================== -->
+  <script>
+    // -------------------------------------------------------------------------
+    // ENGINEERING COLOR PALETTE & BOUNDARY GUARDRAIL CONSTANTS
+    // -------------------------------------------------------------------------
+    const INK = {
+      V: '#1D4ED8',         // Cobalt Blue - Source Voltage
+      I: '#B91C1C',         // Crimson - Circuit Current
+      VR: '#047857',        // Emerald - Resistor Voltage
+      VL: '#C2410C',        // Amber-Orange - Inductor Voltage
+      VC: '#6D28D9',        // Violet - Capacitor Voltage
+      PAPER_BASE: '#FCFAF6',
+      GRID_MAJOR: '#CBD5E1',
+      GRID_MINOR: '#E7E3DA',
+      AXIS: '#1E293B',
+      TEXT: '#475569'
+    };
+
+    const LIMITS = {
+      R_EFF_FLOOR: 0.1,     // Safe resistance floor: R_eff = max(R, 0.1 Ohm)
+      F_MIN_FLOOR: 1.0,     // Safe frequency floor: f_min = 1.0 Hz
+      F_MAX: 500.0,
+      RES_EPSILON_OHM: 0.50, // Resonance tolerance band |X_L - X_C| <= 0.50 Ohm
+      RES_PHI_DEG: 1.0       // Resonance tolerance band |phi| < 1 deg
+    };
+
+    // -------------------------------------------------------------------------
+    // REACTIVE SIMULATION STATE STORE
+    // -------------------------------------------------------------------------
+    const simState = {
+      // User circuit parameters
+      Vm: 100.0,            // Peak source voltage (V)
+      f: 50.0,              // Supply frequency (Hz)
+      R: 15.0,              // Resistance (Ohm)
+      L_mH: 100.0,          // Inductance (mH)
+      C_uF: 50.0,           // Capacitance (uF)
+
+      // Animation & reference frame state
+      isPlaying: true,
+      speed: 1.0,
+      phaseRad: 0.0,        // Current visual phase angle (wt) in radians
+      referenceFrame: 'rotating', // 'rotating' (wt) or 'stationary' (theta_I = 0)
+
+      // Layer visibility toggles
+      visible: {
+        V: true,
+        I: true,
+        VR: true,
+        VL: true,
+        VC: true,
+        KVL: true
+      },
+
+      // Solved steady-state AC quantities
+      solved: {
+        Vm: 100, f: 50, R_eff: 15, L: 0.1, C: 50e-6,
+        omega: 0, XL: 0, XC: 0, Z: 0, phiRad: 0, phiDeg: 0,
+        Im: 0, VR: 0, VL: 0, VC: 0, f0: 0, Q: 0, pf: 1, power: 0,
+        f1: 0, f2: 0, bw: 0,
+        isResonant: false, regime: 'CAPACITIVE', kvlErrorPx: 0
+      },
+
+      // Decoupled frequency-sweep cache (recomputed only when Vm, R, L, C change)
+      sweepDirty: true,
+      sweepCache: {
+        fMin: 1.0,
+        fMax: 250.0,
+        points: [],
+        Imax: 1.0,
+        f0: 71.18,
+        f1: 60.0,
+        f2: 84.0
+      },
+
+      // Frame timing telemetry
+      lastTimestamp: 0,
+      frameCount: 0,
+      fpsAccumTime: 0
+    };
+
+    // -------------------------------------------------------------------------
+    // ARCHIVAL PAPER FIBER TEXTURE CACHE FOR CANVASES
+    // -------------------------------------------------------------------------
+    let cachedPaperTile = null;
+
+    function getPaperTextureTile() {
+      if (cachedPaperTile) return cachedPaperTile;
+
+      const size = 160;
+      const tile = document.createElement('canvas');
+      tile.width = size;
+      tile.height = size;
+      const tctx = tile.getContext('2d');
+
+      tctx.fillStyle = INK.PAPER_BASE;
+      tctx.fillRect(0, 0, size, size);
+
+      // Deterministic pseudo-random generator for organic cellulose fiber speckles
+      let seed = 4219;
+      const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      };
+
+      for (let i = 0; i < 1400; i++) {
+        const x = rand() * size;
+        const y = rand() * size;
+        const isDark = rand() > 0.48;
+        tctx.fillStyle = isDark ? 'rgba(71, 85, 105, 0.022)' : 'rgba(255, 255, 255, 0.25)';
+        tctx.fillRect(x, y, 1.1, 1.1);
+      }
+
+      tctx.lineWidth = 0.6;
+      for (let k = 0; k < 75; k++) {
+        const fx = rand() * size;
+        const fy = rand() * size;
+        const angle = rand() * Math.PI * 2;
+        const len = 3 + rand() * 5;
+        tctx.strokeStyle = rand() > 0.5 ? 'rgba(100, 116, 139, 0.026)' : 'rgba(255, 255, 255, 0.22)';
+        tctx.beginPath();
+        tctx.moveTo(fx, fy);
+        tctx.lineTo(fx + Math.cos(angle) * len, fy + Math.sin(angle) * len);
+        tctx.stroke();
+      }
+
+      cachedPaperTile = tile;
+      return tile;
+    }
+
+    function fillPaperSheetBackground(ctx, width, height) {
+      const tile = getPaperTextureTile();
+      const pattern = ctx.createPattern(tile, 'repeat');
+      if (pattern) {
+        ctx.fillStyle = pattern;
+        ctx.fillRect(0, 0, width, height);
+      } else {
+        ctx.fillStyle = INK.PAPER_BASE;
+        ctx.fillRect(0, 0, width, height);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // NON-BLOCKING TOAST NOTIFICATION HELPER
+    // -------------------------------------------------------------------------
+    let toastTimer = null;
+    function showToast(message) {
+      const toast = document.getElementById('statusToast');
+      const label = document.getElementById('statusToastText');
+      label.textContent = message;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 2600);
+    }
+
+    // -------------------------------------------------------------------------
+    // INPUT SANITIZATION & BOUNDARY GUARDRAILS
+    // -------------------------------------------------------------------------
+    function sanitizeInputs() {
+      if (!Number.isFinite(simState.Vm) || simState.Vm < 1) simState.Vm = 1;
+      if (simState.Vm > 100) simState.Vm = 100;
+
+      if (!Number.isFinite(simState.f) || simState.f < LIMITS.F_MIN_FLOOR) simState.f = LIMITS.F_MIN_FLOOR;
+      if (simState.f > LIMITS.F_MAX) simState.f = LIMITS.F_MAX;
+
+      if (!Number.isFinite(simState.R) || simState.R < 0) simState.R = 0;
+      if (simState.R > 100) simState.R = 100;
+
+      if (!Number.isFinite(simState.L_mH) || simState.L_mH < 1) simState.L_mH = 1;
+      if (simState.L_mH > 500) simState.L_mH = 500;
+
+      if (!Number.isFinite(simState.C_uF) || simState.C_uF < 1) simState.C_uF = 1;
+      if (simState.C_uF > 500) simState.C_uF = 500;
+    }
+
+    // -------------------------------------------------------------------------
+    // ANALYTICAL STEADY-STATE SERIES R-L-C SOLVER
+    // -------------------------------------------------------------------------
+    function solveRLCCircuit() {
+      sanitizeInputs();
+
+      const Vm = simState.Vm;
+      const f = Math.max(simState.f, LIMITS.F_MIN_FLOOR);
+      const R_eff = Math.max(simState.R, LIMITS.R_EFF_FLOOR);
+      const L = simState.L_mH * 1e-3;
+      const C = simState.C_uF * 1e-6;
+
+      // Toggle resistance clamp guardrail badge
+      const clampBadgeR = document.getElementById('clampBadgeR');
+      if (simState.R < LIMITS.R_EFF_FLOOR) {
+        clampBadgeR.classList.remove('hidden');
+      } else {
+        clampBadgeR.classList.add('hidden');
+      }
+
+      // Closed-form AC steady-state equations
+      const omega = 2 * Math.PI * f;
+      const XL = omega * L;
+      const XC = 1 / (omega * C);
+      const Xnet = XL - XC;
+      const Z = Math.sqrt(R_eff * R_eff + Xnet * Xnet);
+      const phiRad = Math.atan2(Xnet, R_eff);
+      const phiDeg = (phiRad * 180) / Math.PI;
+
+      const Im = Vm / Z;
+      const VR = Im * R_eff;
+      const VL = Im * XL;
+      const VC = Im * XC;
+
+      const f0 = 1 / (2 * Math.PI * Math.sqrt(L * C));
+      const Q = (1 / R_eff) * Math.sqrt(L / C);
+      const pf = Math.cos(phiRad);
+      const power = 0.5 * Vm * Im * pf;
+
+      // Exact half-power (-3 dB) cutoff frequencies f1 and f2
+      const halfAlpha = R_eff / (2 * L);
+      const w0Sq = 1 / (L * C);
+      const radical = Math.sqrt(halfAlpha * halfAlpha + w0Sq);
+      const f1 = Math.max(LIMITS.F_MIN_FLOOR, (-halfAlpha + radical) / (2 * Math.PI));
+      const f2 = (halfAlpha + radical) / (2 * Math.PI);
+      const bw = f2 - f1;
+
+      // Resonance detection within tolerance band (epsilon = 0.50 Ohm or |phi| < 1 deg)
+      const isResonant = (Math.abs(Xnet) <= LIMITS.RES_EPSILON_OHM) || (Math.abs(phiDeg) < LIMITS.RES_PHI_DEG);
+      let regime = 'RESONANT';
+      if (!isResonant) {
+        regime = Xnet < 0 ? 'CAPACITIVE' : 'INDUCTIVE';
+      }
+
+      simState.solved = {
+        Vm, f, R_eff, L, C,
+        omega, XL, XC, Z, phiRad, phiDeg,
+        Im, VR, VL, VC, f0, Q, pf, power,
+        f1, f2, bw,
+        isResonant, regime,
+        kvlErrorPx: simState.solved.kvlErrorPx || 0
+      };
+
+      updateTelemetryUI();
+    }
+
+    // -------------------------------------------------------------------------
+    // UPDATE TELEMETRY LEDGER & REGIME BANNER
+    // -------------------------------------------------------------------------
+    function updateTelemetryUI() {
+      const s = simState.solved;
+
+      document.getElementById('valZ').textContent = `${s.Z.toFixed(2)} Ω`;
+      document.getElementById('valXL').textContent = `${s.XL.toFixed(2)} Ω`;
+      document.getElementById('valXC').textContent = `${s.XC.toFixed(2)} Ω`;
+      document.getElementById('valIm').textContent = `${s.Im.toFixed(3)} A`;
+      document.getElementById('valVR').textContent = `${s.VR.toFixed(2)} V`;
+      document.getElementById('valVL').textContent = `${s.VL.toFixed(2)} V`;
+      document.getElementById('valVC').textContent = `${s.VC.toFixed(2)} V`;
+
+      const phiSign = s.phiDeg > 0.005 ? '+' : '';
+      document.getElementById('valPhi').textContent = `${phiSign}${s.phiDeg.toFixed(2)}°`;
+      document.getElementById('valPF').textContent = `${s.pf.toFixed(3)}`;
+      document.getElementById('valF0').textContent = `${s.f0.toFixed(2)} Hz`;
+      document.getElementById('valQ').textContent = `${s.Q.toFixed(2)}`;
+      document.getElementById('valPower').textContent = `${s.power.toFixed(2)} W`;
+
+      document.getElementById('labelF0Hint').textContent = `f₀ = ${s.f0.toFixed(2)} Hz`;
+      document.getElementById('bwReadoutTag').textContent = `BW (-3 dB): ${s.bw.toFixed(2)} Hz`;
+      document.getElementById('f1f2ReadoutTag').textContent = `f₁: ${s.f1.toFixed(1)} Hz | f₂: ${s.f2.toFixed(1)} Hz`;
+
+      const banner = document.getElementById('regimeBanner');
+      if (s.regime === 'RESONANT') {
+        banner.textContent = 'REGIME: SERIES RESONANCE (f ≈ f₀ · 180° CANCEL)';
+        banner.className = 'px-2.5 py-1 border border-[#047857] bg-[#ECFDF5] rounded-[2px] text-xs mono font-semibold text-[#047857]';
+      } else if (s.regime === 'CAPACITIVE') {
+        banner.textContent = 'REGIME: CAPACITIVE LEADING (f < f₀ · φ < 0°)';
+        banner.className = 'px-2.5 py-1 border border-[#6D28D9] bg-[#F5F3FF] rounded-[2px] text-xs mono font-semibold text-[#6D28D9]';
+      } else {
+        banner.textContent = 'REGIME: INDUCTIVE LAGGING (f > f₀ · φ > 0°)';
+        banner.className = 'px-2.5 py-1 border border-[#C2410C] bg-[#FFF7ED] rounded-[2px] text-xs mono font-semibold text-[#C2410C]';
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // DECOUPLED FREQUENCY-SWEEP CACHE (RECOMPUTED ONLY ON Vm, R, L, C CHANGE)
+    // -------------------------------------------------------------------------
+    function updateSweepCacheIfNeeded() {
+      if (!simState.sweepDirty) return;
+
+      const { Vm, R_eff, L, C, f0, f1, f2 } = simState.solved;
+      const fMin = LIMITS.F_MIN_FLOOR;
+      // Dynamically frame the frequency sweep around f0 so the resonance peak is clearly visible
+      const fMax = Math.min(LIMITS.F_MAX, Math.max(f0 * 2.5, f2 * 1.45, 160));
+      const numSamples = 260;
+      const points = [];
+      let Imax = Vm / R_eff;
+
+      for (let i = 0; i <= numSamples; i++) {
+        const freq = fMin + (i / numSamples) * (fMax - fMin);
+        const w = 2 * Math.PI * freq;
+        const xl = w * L;
+        const xc = 1 / (w * C);
+        const z = Math.sqrt(R_eff * R_eff + (xl - xc) * (xl - xc));
+        const current = Vm / z;
+        if (current > Imax) Imax = current;
+        points.push({ freq, current });
+      }
+
+      simState.sweepCache = { fMin, fMax, points, Imax, f0, f1, f2 };
+      simState.sweepDirty = false;
+    }
+
+    // -------------------------------------------------------------------------
+    // RESPONSIVE HIGH-DPI CANVAS HELPER
+    // -------------------------------------------------------------------------
+    function prepareCanvas(canvas) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.getBoundingClientRect();
+      const width = Math.max(10, Math.floor(rect.width));
+      const height = Math.max(10, Math.floor(rect.height));
+
+      if (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr)) {
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+      }
+
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, width, height };
+    }
+
+    // -------------------------------------------------------------------------
+    // ARROW DRAWING UTILITY
+    // -------------------------------------------------------------------------
+    function drawVectorArrow(ctx, x1, y1, x2, y2, color, lineWidth, dashed, label, labelOffset) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const len = Math.hypot(dx, dy);
+      if (len < 1.5) return;
+
+      const angle = Math.atan2(dy, dx);
+      const headLen = Math.min(9.5, Math.max(5.5, len * 0.22));
+
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = lineWidth;
+      ctx.lineCap = 'round';
+      if (dashed) ctx.setLineDash([4, 3]);
+
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2 - Math.cos(angle) * (headLen * 0.55), y2 - Math.sin(angle) * (headLen * 0.55));
+      ctx.stroke();
+
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6.5), y2 - headLen * Math.sin(angle - Math.PI / 6.5));
+      ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6.5), y2 - headLen * Math.sin(angle + Math.PI / 6.5));
+      ctx.closePath();
+      ctx.fill();
+
+      if (label) {
+        ctx.font = '600 11px "IBM Plex Mono", monospace';
+        const ox = (labelOffset && labelOffset.x) || Math.cos(angle) * 12;
+        const oy = (labelOffset && labelOffset.y) || Math.sin(angle) * 12;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, x2 + ox, y2 + oy);
+      }
+      ctx.restore();
+    }
+
+    // -------------------------------------------------------------------------
+    // VIEW 1: COMPLEX-PLANE PHASOR DIAGRAM (Engineering Graph Paper Style)
+    // -------------------------------------------------------------------------
+    function renderPhasorDiagram() {
+      const canvas = document.getElementById('phasorCanvas');
+      const { ctx, width, height } = prepareCanvas(canvas);
+      const { Vm, Im, VR, VL, VC, phiRad, phiDeg, isResonant } = simState.solved;
+
+      fillPaperSheetBackground(ctx, width, height);
+
+      const x0 = width * 0.5;
+      const y0 = height * 0.52;
+      const maxRadius = Math.min(width, height) * 0.39;
+
+      // Engineering graph-paper grid
+      const gridStep = Math.max(20, Math.floor(maxRadius / 4));
+      ctx.strokeStyle = INK.GRID_MINOR;
+      ctx.lineWidth = 0.75;
+      ctx.beginPath();
+      for (let gx = x0 % gridStep; gx < width; gx += gridStep) {
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, height);
+      }
+      for (let gy = y0 % gridStep; gy < height; gy += gridStep) {
+        ctx.moveTo(0, gy);
+        ctx.lineTo(width, gy);
+      }
+      ctx.stroke();
+
+      // Concentric reference circles
+      ctx.strokeStyle = INK.GRID_MAJOR;
+      ctx.lineWidth = 0.8;
+      ctx.setLineDash([3, 3]);
+      for (const frac of [0.5, 1.0]) {
+        ctx.beginPath();
+        ctx.arc(x0, y0, maxRadius * frac, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Complex-plane axes (Re / Im)
+      ctx.strokeStyle = INK.AXIS;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(14, y0);
+      ctx.lineTo(width - 14, y0);
+      ctx.moveTo(x0, 18);
+      ctx.lineTo(x0, height - 14);
+      ctx.stroke();
+
+      ctx.fillStyle = INK.TEXT;
+      ctx.font = '600 10px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText('+Re', width - 16, y0 - 6);
+      ctx.textAlign = 'left';
+      ctx.fillText('+j Im', x0 + 6, 26);
+
+      // Dynamic Viewport Auto-Scaler (k_V, k_I) preventing high-Q clipping
+      const maxV = Math.max(Vm, VR, VL, VC, Math.abs(VL - VC), 1e-6);
+      const kV = maxRadius / (maxV * 1.08);
+      const kI = (maxRadius * 0.62) / Math.max(Im, 1e-6);
+      document.getElementById('phasorScaleTag').textContent = `k_V: ${kV.toFixed(2)} px/V · k_I: ${kI.toFixed(1)} px/A`;
+
+      // Base current angle alpha_I depends on reference frame toggle
+      const alphaI = simState.referenceFrame === 'rotating'
+        ? (simState.phaseRad - phiRad)
+        : 0.0;
+      const alphaV = alphaI + phiRad;
+      const alphaVR = alphaI;
+      const alphaVL = alphaI + Math.PI / 2;
+      const alphaVC = alphaI - Math.PI / 2;
+
+      // Screen-space coordinate mapping: x_tip = x0 + (k*M)*cos(alpha), y_tip = y0 - (k*M)*sin(alpha)
+      const tip = (mag, scale, alpha) => ({
+        x: x0 + (scale * mag) * Math.cos(alpha),
+        y: y0 - (scale * mag) * Math.sin(alpha)
+      });
+
+      const ptV = tip(Vm, kV, alphaV);
+      const ptI = tip(Im, kI, alphaI);
+      const ptVR = tip(VR, kV, alphaVR);
+      const ptVL = tip(VL, kV, alphaVL);
+      const ptVC = tip(VC, kV, alphaVC);
+
+      // Tip-to-Tail KVL Vector Closure: V = V_R + V_L + V_C
+      const kvl1x = ptVR.x;
+      const kvl1y = ptVR.y;
+      const kvl2x = kvl1x + (kV * VL) * Math.cos(alphaVL);
+      const kvl2y = kvl1y - (kV * VL) * Math.sin(alphaVL);
+      const kvl3x = kvl2x + (kV * VC) * Math.cos(alphaVC);
+      const kvl3y = kvl2y - (kV * VC) * Math.sin(alphaVC);
+
+      // Verify numerical KVL pixel closure error
+      const kvlErrorPx = Math.hypot(kvl3x - ptV.x, kvl3y - ptV.y);
+      simState.solved.kvlErrorPx = kvlErrorPx;
+      document.getElementById('telemetryKVL').textContent = `KVL Closure Δ: ${kvlErrorPx.toFixed(3)} px`;
+
+      if (simState.visible.KVL) {
+        drawVectorArrow(ctx, kvl1x, kvl1y, kvl2x, kvl2y, 'rgba(194, 65, 12, 0.45)', 1.5, true);
+        drawVectorArrow(ctx, kvl2x, kvl2y, kvl3x, kvl3y, 'rgba(109, 40, 217, 0.45)', 1.5, true);
+
+        // Net reactive drop (V_L - V_C) dashed connector from V_R tip to V tip
+        ctx.save();
+        ctx.strokeStyle = 'rgba(71, 85, 105, 0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([2, 2]);
+        ctx.beginPath();
+        ctx.moveTo(kvl1x, kvl1y);
+        ctx.lineTo(ptV.x, ptV.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Draw phase angle arc between I and V
+      if (simState.visible.V && simState.visible.I && Math.abs(phiDeg) >= 1.0) {
+        const arcR = Math.min(34, maxRadius * 0.28);
+        ctx.save();
+        ctx.strokeStyle = INK.V;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        // Canvas Y is inverted, so negate angles
+        ctx.arc(x0, y0, arcR, -alphaI, -alphaV, phiRad > 0);
+        ctx.stroke();
+
+        const midAlpha = alphaI + phiRad * 0.5;
+        ctx.fillStyle = INK.V;
+        ctx.font = '600 10px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('φ', x0 + (arcR + 10) * Math.cos(midAlpha), y0 - (arcR + 10) * Math.sin(midAlpha));
+        ctx.restore();
+      }
+
+      // Draw component & circuit phasor vectors
+      if (simState.visible.VL) drawVectorArrow(ctx, x0, y0, ptVL.x, ptVL.y, INK.VL, 2.0, false, 'V_L');
+      if (simState.visible.VC) drawVectorArrow(ctx, x0, y0, ptVC.x, ptVC.y, INK.VC, 2.0, false, 'V_C');
+      if (simState.visible.VR) drawVectorArrow(ctx, x0, y0, ptVR.x, ptVR.y, INK.VR, 2.1, false, 'V_R');
+      if (simState.visible.I) drawVectorArrow(ctx, x0, y0, ptI.x, ptI.y, INK.I, 2.3, false, 'I');
+      if (simState.visible.V) drawVectorArrow(ctx, x0, y0, ptV.x, ptV.y, INK.V, 2.6, false, 'V');
+
+      // Origin pivot dot
+      ctx.fillStyle = INK.AXIS;
+      ctx.beginPath();
+      ctx.arc(x0, y0, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Resonance 180-degree V_L / V_C Cancellation Callout
+      if (isResonant) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(236, 253, 245, 0.94)';
+        ctx.strokeStyle = INK.VR;
+        ctx.lineWidth = 1;
+        const bw = 206;
+        const bh = 22;
+        const bx = 10;
+        const by = 10;
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeRect(bx, by, bw, bh);
+
+        ctx.fillStyle = INK.VR;
+        ctx.font = '600 10px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('RESONANCE: 180° V_L + V_C = 0', bx + 8, by + bh / 2);
+        ctx.restore();
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // VIEW 2: SYNCHRONIZED TIME-DOMAIN WAVEFORMS
+    // -------------------------------------------------------------------------
+    function renderWaveforms() {
+      const canvas = document.getElementById('waveformCanvas');
+      const { ctx, width, height } = prepareCanvas(canvas);
+      const { Vm, Im, VR, VL, VC, phiRad, phiDeg } = simState.solved;
+
+      fillPaperSheetBackground(ctx, width, height);
+      document.getElementById('wavePhaseTag').textContent = `φ = ${phiDeg.toFixed(2)}° (${phiRad.toFixed(3)} rad)`;
+
+      const padLeft = 44;
+      const padRight = 16;
+      const padTop = 22;
+      const padBottom = 26;
+      const plotW = width - padLeft - padRight;
+      const plotH = height - padTop - padBottom;
+      const midY = padTop + plotH * 0.5;
+
+      // Engineering graph-paper grid (8 horizontal divisions = pi/2 each across 0..4pi)
+      ctx.strokeStyle = INK.GRID_MINOR;
+      ctx.lineWidth = 0.75;
+      ctx.beginPath();
+      for (let i = 0; i <= 8; i++) {
+        const gx = padLeft + (i / 8) * plotW;
+        ctx.moveTo(gx, padTop);
+        ctx.lineTo(gx, padTop + plotH);
+      }
+      for (let j = 0; j <= 4; j++) {
+        const gy = padTop + (j / 4) * plotH;
+        ctx.moveTo(padLeft, gy);
+        ctx.lineTo(padLeft + plotW, gy);
+      }
+      ctx.stroke();
+
+      // Zero baseline & Y-axis
+      ctx.strokeStyle = INK.AXIS;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(padLeft, midY);
+      ctx.lineTo(padLeft + plotW, midY);
+      ctx.moveTo(padLeft, padTop);
+      ctx.lineTo(padLeft, padTop + plotH);
+      ctx.stroke();
+
+      // Axis ticks
+      const xLabels = ['0', 'π/2', 'π', '3π/2', '2π', '5π/2', '3π', '7π/2', '4π'];
+      ctx.fillStyle = INK.TEXT;
+      ctx.font = '500 10px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (let i = 0; i <= 8; i++) {
+        const gx = padLeft + (i / 8) * plotW;
+        ctx.fillText(xLabels[i], gx, padTop + plotH + 6);
+      }
+
+      // Dynamic amplitude normalization preventing high-Q clipping
+      const maxV = Math.max(Vm, VR, VL, VC, 1e-6);
+      const ampScaleV = (plotH * 0.44) / maxV;
+      const ampScaleI = (plotH * 0.34) / Math.max(Im, 1e-6);
+
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`+${maxV.toFixed(0)}V`, padLeft - 6, padTop + plotH * 0.06);
+      ctx.fillText('0', padLeft - 6, midY);
+      ctx.fillText(`-${maxV.toFixed(0)}V`, padLeft - 6, padTop + plotH * 0.94);
+
+      const drawSine = (amplitude, scale, phaseOffset, color, lineWidth, dashed) => {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        if (dashed) ctx.setLineDash([5, 3]);
+        ctx.beginPath();
+        const steps = 220;
+        for (let s = 0; s <= steps; s++) {
+          const theta = (s / steps) * (4 * Math.PI);
+          const x = padLeft + (s / steps) * plotW;
+          const y = midY - (amplitude * scale) * Math.sin(theta + phaseOffset);
+          if (s === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      // v(t) = Vm sin(theta), i(t) = Im sin(theta - phi), vR in-phase with i, vL leads i by 90 deg, vC lags i by 90 deg
+      if (simState.visible.VL) drawSine(VL, ampScaleV, -phiRad + Math.PI / 2, INK.VL, 1.5, false);
+      if (simState.visible.VC) drawSine(VC, ampScaleV, -phiRad - Math.PI / 2, INK.VC, 1.5, false);
+      if (simState.visible.VR) drawSine(VR, ampScaleV, -phiRad, INK.VR, 1.6, false);
+      if (simState.visible.I) drawSine(Im, ampScaleI, -phiRad, INK.I, 2.0, true);
+      if (simState.visible.V) drawSine(Vm, ampScaleV, 0, INK.V, 2.2, false);
+
+      // Synchronized live phase cursor at current wt (mapped inside first cycle 0..2pi)
+      const cursorTheta = simState.phaseRad % (2 * Math.PI);
+      const cursorX = padLeft + (cursorTheta / (4 * Math.PI)) * plotW;
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(cursorX, padTop);
+      ctx.lineTo(cursorX, padTop + plotH);
+      ctx.stroke();
+      ctx.restore();
+
+      // Instantaneous projection markers on cursor
+      const plotDot = (amp, scale, offset, color) => {
+        const y = midY - (amp * scale) * Math.sin(cursorTheta + offset);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(cursorX, y, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = INK.PAPER_BASE;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      };
+
+      if (simState.visible.VR) plotDot(VR, ampScaleV, -phiRad, INK.VR);
+      if (simState.visible.VL) plotDot(VL, ampScaleV, -phiRad + Math.PI / 2, INK.VL);
+      if (simState.visible.VC) plotDot(VC, ampScaleV, -phiRad - Math.PI / 2, INK.VC);
+      if (simState.visible.I) plotDot(Im, ampScaleI, -phiRad, INK.I);
+      if (simState.visible.V) plotDot(Vm, ampScaleV, 0, INK.V);
+    }
+
+    // -------------------------------------------------------------------------
+    // VIEW 3: FREQUENCY-RESPONSE RESONANCE SWEEP I_m(f)
+    // -------------------------------------------------------------------------
+    function renderResonanceSweep() {
+      updateSweepCacheIfNeeded();
+
+      const canvas = document.getElementById('resonanceCanvas');
+      const { ctx, width, height } = prepareCanvas(canvas);
+      const { fMin, fMax, points, Imax, f0, f1, f2 } = simState.sweepCache;
+      const { f, Im } = simState.solved;
+
+      fillPaperSheetBackground(ctx, width, height);
+
+      const padLeft = 52;
+      const padRight = 20;
+      const padTop = 20;
+      const padBottom = 28;
+      const plotW = width - padLeft - padRight;
+      const plotH = height - padTop - padBottom;
+
+      const freqToX = (freq) => padLeft + ((freq - fMin) / Math.max(fMax - fMin, 1)) * plotW;
+      const currToY = (curr) => padTop + plotH - (curr / Math.max(Imax * 1.12, 1e-6)) * plotH;
+
+      // Engineering grid
+      ctx.strokeStyle = INK.GRID_MINOR;
+      ctx.lineWidth = 0.75;
+      ctx.beginPath();
+      for (let i = 0; i <= 8; i++) {
+        const gx = padLeft + (i / 8) * plotW;
+        ctx.moveTo(gx, padTop);
+        ctx.lineTo(gx, padTop + plotH);
+      }
+      for (let j = 0; j <= 4; j++) {
+        const gy = padTop + (j / 4) * plotH;
+        ctx.moveTo(padLeft, gy);
+        ctx.lineTo(padLeft + plotW, gy);
+      }
+      ctx.stroke();
+
+      // -3 dB Half-Power Bandwidth Shading (f1 to f2)
+      const xF1 = Math.max(padLeft, Math.min(padLeft + plotW, freqToX(f1)));
+      const xF2 = Math.max(padLeft, Math.min(padLeft + plotW, freqToX(f2)));
+      const yHalfPower = currToY(Imax / Math.SQRT2);
+
+      if (xF2 > xF1) {
+        ctx.fillStyle = 'rgba(4, 120, 87, 0.11)';
+        ctx.fillRect(xF1, padTop, xF2 - xF1, plotH);
+
+        ctx.strokeStyle = 'rgba(4, 120, 87, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(padLeft, yHalfPower);
+        ctx.lineTo(padLeft + plotW, yHalfPower);
+        ctx.moveTo(xF1, padTop);
+        ctx.lineTo(xF1, padTop + plotH);
+        ctx.moveTo(xF2, padTop);
+        ctx.lineTo(xF2, padTop + plotH);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = INK.VR;
+        ctx.font = '600 10px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText('−3 dB (0.707 I_max)', padLeft + 6, yHalfPower - 6);
+      }
+
+      // Resonance peak vertical guide at f0
+      if (f0 >= fMin && f0 <= fMax) {
+        const xF0 = freqToX(f0);
+        ctx.strokeStyle = 'rgba(29, 78, 216, 0.55)';
+        ctx.lineWidth = 1.1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(xF0, padTop);
+        ctx.lineTo(xF0, padTop + plotH);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = INK.V;
+        ctx.font = '600 10px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`f₀=${f0.toFixed(1)}Hz`, xF0, padTop - 6);
+      }
+
+      // Axes
+      ctx.strokeStyle = INK.AXIS;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(padLeft, padTop);
+      ctx.lineTo(padLeft, padTop + plotH);
+      ctx.lineTo(padLeft + plotW, padTop + plotH);
+      ctx.stroke();
+
+      // Axis labels
+      ctx.fillStyle = INK.TEXT;
+      ctx.font = '500 10px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${Imax.toFixed(2)}A`, padLeft - 6, currToY(Imax));
+      ctx.fillText('0.0A', padLeft - 6, padTop + plotH);
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (let i = 0; i <= 4; i++) {
+        const freqVal = fMin + (i / 4) * (fMax - fMin);
+        ctx.fillText(`${freqVal.toFixed(0)} Hz`, padLeft + (i / 4) * plotW, padTop + plotH + 6);
+      }
+
+      // Draw I_m(f) curve
+      ctx.strokeStyle = INK.I;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      points.forEach((pt, idx) => {
+        const px = freqToX(pt.freq);
+        const py = currToY(pt.current);
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+
+      // Current operating point marker (f, I_m)
+      if (f >= fMin && f <= fMax) {
+        const curX = freqToX(f);
+        const curY = currToY(Im);
+
+        ctx.fillStyle = INK.V;
+        ctx.beginPath();
+        ctx.arc(curX, curY, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = INK.PAPER_BASE;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        ctx.fillStyle = INK.AXIS;
+        ctx.font = '600 10px "IBM Plex Mono", monospace';
+        const alignRight = curX > padLeft + plotW * 0.72;
+        ctx.textAlign = alignRight ? 'right' : 'left';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(`(${f.toFixed(1)}Hz, ${Im.toFixed(2)}A)`, curX + (alignRight ? -9 : 9), curY - 6);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // SYNC UI INPUTS FROM STATE
+    // -------------------------------------------------------------------------
+    function syncParameterInputs() {
+      document.getElementById('sliderVm').value = simState.Vm;
+      document.getElementById('numVm').value = simState.Vm;
+      document.getElementById('sliderF').value = simState.f;
+      document.getElementById('numF').value = simState.f;
+      document.getElementById('sliderR').value = simState.R;
+      document.getElementById('numR').value = simState.R;
+      document.getElementById('sliderL').value = simState.L_mH;
+      document.getElementById('numL').value = simState.L_mH;
+      document.getElementById('sliderC').value = simState.C_uF;
+      document.getElementById('numC').value = simState.C_uF;
+    }
+
+    // -------------------------------------------------------------------------
+    // PRESET BENCHMARK SCENARIOS
+    // -------------------------------------------------------------------------
+    function applyPreset(name) {
+      if (name === 'capacitive') {
+        simState.Vm = 100; simState.f = 40.0; simState.R = 18.0; simState.L_mH = 100; simState.C_uF = 50;
+      } else if (name === 'resonance') {
+        simState.Vm = 100; simState.R = 12.0; simState.L_mH = 100; simState.C_uF = 50;
+        const f0 = 1 / (2 * Math.PI * Math.sqrt(0.1 * 50e-6));
+        simState.f = parseFloat(f0.toFixed(1));
+      } else if (name === 'inductive') {
+        simState.Vm = 100; simState.f = 135.0; simState.R = 18.0; simState.L_mH = 100; simState.C_uF = 50;
+      } else if (name === 'highq') {
+        simState.Vm = 60; simState.R = 2.5; simState.L_mH = 250; simState.C_uF = 20;
+        const f0 = 1 / (2 * Math.PI * Math.sqrt(0.25 * 20e-6));
+        simState.f = parseFloat(f0.toFixed(1));
+      }
+      simState.sweepDirty = true;
+      syncParameterInputs();
+      solveRLCCircuit();
+      showToast(`Loaded preset: ${name.toUpperCase()}`);
+    }
+
+    // -------------------------------------------------------------------------
+    // BIND INTERACTIVE CONTROLS, TOGGLES & EXPORT HANDLERS
+    // -------------------------------------------------------------------------
+    function bindControls() {
+      const bindPair = (sliderId, numId, stateKey, marksSweepDirty) => {
+        const slider = document.getElementById(sliderId);
+        const num = document.getElementById(numId);
+
+        slider.addEventListener('input', () => {
+          simState[stateKey] = parseFloat(slider.value);
+          num.value = slider.value;
+          if (marksSweepDirty) simState.sweepDirty = true;
+          solveRLCCircuit();
+        });
+
+        num.addEventListener('input', () => {
+          const val = parseFloat(num.value);
+          if (!Number.isNaN(val)) {
+            simState[stateKey] = val;
+            slider.value = val;
+            if (marksSweepDirty) simState.sweepDirty = true;
+            solveRLCCircuit();
+          }
+        });
+
+        num.addEventListener('change', () => {
+          solveRLCCircuit();
+          syncParameterInputs();
+        });
+      };
+
+      bindPair('sliderVm', 'numVm', 'Vm', true);
+      bindPair('sliderF', 'numF', 'f', false);
+      bindPair('sliderR', 'numR', 'R', true);
+      bindPair('sliderL', 'numL', 'L_mH', true);
+      bindPair('sliderC', 'numC', 'C_uF', true);
+
+      // Tune f = f0 shortcut
+      document.getElementById('btnTuneResonance').addEventListener('click', () => {
+        const f0 = Math.min(LIMITS.F_MAX, Math.max(LIMITS.F_MIN_FLOOR, simState.solved.f0));
+        simState.f = parseFloat(f0.toFixed(2));
+        syncParameterInputs();
+        solveRLCCircuit();
+        showToast(`Tuned supply frequency to f₀ = ${simState.f.toFixed(2)} Hz`);
+      });
+
+      // Benchmark preset buttons
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+      });
+
+      // Playback controls
+      const btnPlayPause = document.getElementById('btnPlayPause');
+      const playIcon = document.getElementById('playPauseIcon');
+      const playLabel = document.getElementById('playPauseLabel');
+
+      btnPlayPause.addEventListener('click', () => {
+        simState.isPlaying = !simState.isPlaying;
+        playIcon.textContent = simState.isPlaying ? '❚❚' : '▶';
+        playLabel.textContent = simState.isPlaying ? 'Pause' : 'Play';
+      });
+
+      document.getElementById('btnStep').addEventListener('click', () => {
+        simState.isPlaying = false;
+        playIcon.textContent = '▶';
+        playLabel.textContent = 'Play';
+        simState.phaseRad = (simState.phaseRad + (5 * Math.PI) / 180) % (Math.PI * 2);
+        const deg = (simState.phaseRad * 180) / Math.PI;
+        document.getElementById('sliderPhase').value = deg.toFixed(1);
+        document.getElementById('readoutPhaseDeg').textContent = `ωt = ${deg.toFixed(1)}°`;
+      });
+
+      document.getElementById('btnResetPhase').addEventListener('click', () => {
+        simState.phaseRad = 0;
+        document.getElementById('sliderPhase').value = 0;
+        document.getElementById('readoutPhaseDeg').textContent = 'ωt = 0.0°';
+      });
+
+      // Phase scrubber
+      document.getElementById('sliderPhase').addEventListener('input', (e) => {
+        const deg = parseFloat(e.target.value);
+        simState.phaseRad = (deg * Math.PI) / 180;
+        document.getElementById('readoutPhaseDeg').textContent = `ωt = ${deg.toFixed(1)}°`;
+      });
+
+      // Sweep speed control
+      document.getElementById('sliderSpeed').addEventListener('input', (e) => {
+        simState.speed = parseFloat(e.target.value);
+        document.getElementById('readoutSpeed').textContent = `${simState.speed.toFixed(2)}×`;
+      });
+
+      // Reference frame toggle
+      const btnRot = document.getElementById('btnFrameRotating');
+      const btnStat = document.getElementById('btnFrameStationary');
+
+      btnRot.addEventListener('click', () => {
+        simState.referenceFrame = 'rotating';
+        btnRot.className = 'py-1.5 px-2 text-[11px] mono font-semibold bg-[#1E293B] text-[#FCFAF6] transition cursor-pointer';
+        btnStat.className = 'py-1.5 px-2 text-[11px] mono font-medium bg-[#F6F4EF] text-[#475569] hover:text-[#0F172A] border-l border-[#1E293B] transition cursor-pointer';
+      });
+
+      btnStat.addEventListener('click', () => {
+        simState.referenceFrame = 'stationary';
+        btnStat.className = 'py-1.5 px-2 text-[11px] mono font-semibold bg-[#1E293B] text-[#FCFAF6] border-l border-[#1E293B] transition cursor-pointer';
+        btnRot.className = 'py-1.5 px-2 text-[11px] mono font-medium bg-[#F6F4EF] text-[#475569] hover:text-[#0F172A] transition cursor-pointer';
+      });
+
+      // Layer visibility checkboxes
+      const visMap = [
+        ['visV', 'V'],
+        ['visI', 'I'],
+        ['visVR', 'VR'],
+        ['visVL', 'VL'],
+        ['visVC', 'VC'],
+        ['visKVL', 'KVL']
+      ];
+      visMap.forEach(([id, key]) => {
+        document.getElementById(id).addEventListener('change', (e) => {
+          simState.visible[key] = e.target.checked;
+        });
+      });
+
+      // Save clean lab-report PNG snapshot
+      document.getElementById('btnExportPNG').addEventListener('click', () => {
+        const c1 = document.getElementById('phasorCanvas');
+        const c2 = document.getElementById('waveformCanvas');
+        const c3 = document.getElementById('resonanceCanvas');
+
+        const out = document.createElement('canvas');
+        out.width = 1280;
+        out.height = 760;
+        const ctx = out.getContext('2d');
+
+        fillPaperSheetBackground(ctx, out.width, out.height);
+        ctx.strokeStyle = '#1E293B';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(10, 10, out.width - 20, out.height - 20);
+
+        const s = simState.solved;
+        ctx.fillStyle = '#0F172A';
+        ctx.font = '700 18px "IBM Plex Sans", sans-serif';
+        ctx.fillText('Interactive RLC Resonance & Phasor Visualizer — Lab Report Artifact', 28, 42);
+
+        ctx.fillStyle = '#475569';
+        ctx.font = '500 12px "IBM Plex Mono", monospace';
+        ctx.fillText(
+          `Inputs: V_m=${s.Vm.toFixed(1)}V, f=${s.f.toFixed(1)}Hz, R=${s.R_eff.toFixed(2)}Ω, L=${simState.L_mH}mH, C=${simState.C_uF}µF  |  ` +
+          `Outputs: |Z|=${s.Z.toFixed(2)}Ω, I_m=${s.Im.toFixed(3)}A, φ=${s.phiDeg.toFixed(2)}°, f₀=${s.f0.toFixed(2)}Hz, Q=${s.Q.toFixed(2)}, cos(φ)=${s.pf.toFixed(3)}`,
+          28,
+          64
+        );
+
+        ctx.drawImage(c1, 28, 82, 460, 390);
+        ctx.strokeStyle = '#1E293B';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(28, 82, 460, 390);
+
+        ctx.drawImage(c2, 508, 82, 744, 390);
+        ctx.strokeRect(508, 82, 744, 390);
+
+        ctx.drawImage(c3, 28, 490, 1224, 242);
+        ctx.strokeRect(28, 490, 1224, 242);
+
+        const link = document.createElement('a');
+        link.download = `RLC_Visualizer_${s.regime.toLowerCase()}_${Date.now()}.png`;
+        link.href = out.toDataURL('image/png');
+        link.click();
+        showToast('Exported lab-report PNG snapshot');
+      });
+
+      // Export CSV telemetry and frequency sweep table
+      document.getElementById('btnExportCSV').addEventListener('click', () => {
+        updateSweepCacheIfNeeded();
+        const s = simState.solved;
+        const rows = [
+          ['Parameter', 'Value', 'Unit'],
+          ['Peak Source Voltage (V_m)', s.Vm.toFixed(4), 'V'],
+          ['Supply Frequency (f)', s.f.toFixed(4), 'Hz'],
+          ['Effective Resistance (R_eff)', s.R_eff.toFixed(4), 'Ohm'],
+          ['Inductance (L)', simState.L_mH.toFixed(4), 'mH'],
+          ['Capacitance (C)', simState.C_uF.toFixed(4), 'uF'],
+          ['Inductive Reactance (X_L)', s.XL.toFixed(4), 'Ohm'],
+          ['Capacitive Reactance (X_C)', s.XC.toFixed(4), 'Ohm'],
+          ['Impedance Magnitude (|Z|)', s.Z.toFixed(4), 'Ohm'],
+          ['Peak Current (I_m)', s.Im.toFixed(6), 'A'],
+          ['Resistor Voltage (V_R)', s.VR.toFixed(4), 'V'],
+          ['Inductor Voltage (V_L)', s.VL.toFixed(4), 'V'],
+          ['Capacitor Voltage (V_C)', s.VC.toFixed(4), 'V'],
+          ['Phase Angle (phi)', s.phiDeg.toFixed(4), 'deg'],
+          ['Power Factor (cos phi)', s.pf.toFixed(6), '-'],
+          ['Resonant Frequency (f_0)', s.f0.toFixed(4), 'Hz'],
+          ['Quality Factor (Q)', s.Q.toFixed(4), '-'],
+          ['Active Power (P)', s.power.toFixed(4), 'W'],
+          [],
+          ['Sweep Frequency (Hz)', 'Peak Current I_m (A)']
+        ];
+
+        for (const pt of simState.sweepCache.points) {
+          rows.push([pt.freq.toFixed(2), pt.current.toFixed(6)]);
+        }
+
+        const csvContent = rows.map(r => r.join(',')).join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `RLC_Telemetry_${s.regime.toLowerCase()}_${Date.now()}.csv`;
+        link.click();
+        URL.revokeObjectURL(url);
+        showToast('Exported telemetry & sweep CSV');
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // FRAME-RATE-INDEPENDENT DELTA-TIME ANIMATION LOOP (>= 60 FPS TARGET)
+    // -------------------------------------------------------------------------
+    function animate(now) {
+      if (!simState.lastTimestamp) simState.lastTimestamp = now;
+      const dt = Math.min((now - simState.lastTimestamp) / 1000, 0.05);
+      simState.lastTimestamp = now;
+
+      if (simState.isPlaying) {
+        const angularRate = 2.4 * simState.speed; // rad/s visual sweep
+        simState.phaseRad = (simState.phaseRad + angularRate * dt) % (Math.PI * 2);
+        const deg = (simState.phaseRad * 180) / Math.PI;
+        document.getElementById('sliderPhase').value = deg.toFixed(1);
+        document.getElementById('readoutPhaseDeg').textContent = `ωt = ${deg.toFixed(1)}°`;
+      }
+
+      renderPhasorDiagram();
+      renderWaveforms();
+      renderResonanceSweep();
+
+      // Update smoothed FPS readout every 250 ms
+      simState.frameCount++;
+      simState.fpsAccumTime += dt;
+      if (simState.fpsAccumTime >= 0.25) {
+        const fps = Math.min(144, Math.round(simState.frameCount / simState.fpsAccumTime));
+        const frameMs = (1000 / Math.max(fps, 1)).toFixed(1);
+        document.getElementById('telemetryFPS').textContent = `${fps} FPS (${frameMs} ms)`;
+        simState.frameCount = 0;
+        simState.fpsAccumTime = 0;
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    // -------------------------------------------------------------------------
+    // INITIALIZATION ON WINDOW LOAD
+    // -------------------------------------------------------------------------
+    window.addEventListener('load', () => {
+      bindControls();
+      syncParameterInputs();
+      solveRLCCircuit();
+      updateSweepCacheIfNeeded();
+      requestAnimationFrame(animate);
+    });
+  </script>
+</body>
+</html>
